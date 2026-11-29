@@ -17,6 +17,38 @@ Ask a question like *"What is the minimum length of the forward piece of the Pla
 
 ## Architecture
 
+```mermaid
+flowchart LR
+  subgraph Ingestion["Ingestion (rag.ipynb, run manually)"]
+    A1["16 FIA regulation PDFs"] --> B1["Strip headers/footers<br/>280-token chunks"]
+    A2["41 Wikipedia articles"] --> B2["Header split<br/>500-token chunks"]
+    B1 --> C["Voyage voyage-4<br/>document embeddings"]
+    B2 --> C
+    C --> D[("Qdrant Cloud<br/>8,219 chunks")]
+  end
+
+  subgraph Query["Query path (FastAPI on Render)"]
+    U["Client"] -->|POST /ask| F["FastAPI<br/>question 3-500 chars, top_k 1-20"]
+    F --> G["Voyage voyage-4<br/>query embedding"]
+    G --> H["Qdrant top-k search"]
+    H --> I["Prompt with numbered context"]
+    I --> J["Claude Haiku"]
+    J --> K["Answer + sources"]
+    K --> U
+  end
+
+  D -.-> H
+  F -.-> L["Langfuse traces"]
+
+  subgraph Eval["Evaluation"]
+    M["golden_set.json"] --> N["eval.py<br/>Hit Rate, MRR"]
+    N -.->|retrieves| D
+    N --> O["results_k*.json"]
+    O --> P["judge.py<br/>DeepEval, Sonnet 4.6"]
+    N --> Q["GitHub Actions<br/>retrieval check"]
+  end
+```
+
 - **Chunking** — Wikipedia articles are split on their headers, then into 500-token chunks (80 overlap) for longer sections; regulation PDFs have repeated headers/footers stripped, then are split into 280-token chunks (40 overlap) (`langchain-text-splitters`, `tiktoken`)
 - **Embeddings** — Voyage AI
 - **Vector store** — Qdrant Cloud
