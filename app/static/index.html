@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F1 Regulations & History Q&A</title>
+<style>
+  :root { --bg:#fafafa; --text:#15151e; --muted:#5b5b66; --card:#ffffff; --line:#e4e4e7; --red:#e10600; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#15151e; --text:#f4f4f5; --muted:#a1a1b0; --card:#1f1f2b; --line:#34344a; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family: system-ui, "Segoe UI", sans-serif; line-height:1.55; border-top:4px solid var(--red); }
+  main { max-width:720px; margin:0 auto; padding:2.5rem 1.25rem 3rem; }
+  h1 { font-size:1.7rem; margin:0 0 .4rem; }
+  .sub { color:var(--muted); margin:0 0 1.75rem; }
+  label { display:block; font-weight:600; margin-bottom:.4rem; }
+  textarea { width:100%; padding:.75rem; font:inherit; color:var(--text); background:var(--card); border:1px solid var(--line); border-radius:8px; resize:vertical; }
+  textarea:focus-visible, button:focus-visible, a:focus-visible { outline:2px solid var(--red); outline-offset:2px; }
+  .row { display:flex; justify-content:space-between; align-items:center; margin-top:.5rem; }
+  #count { color:var(--muted); font-size:.85rem; }
+  button { font:inherit; font-weight:600; padding:.55rem 1.4rem; color:#fff; background:var(--red); border:0; border-radius:8px; cursor:pointer; }
+  button:disabled { opacity:.55; cursor:wait; }
+  .chips { display:flex; flex-wrap:wrap; gap:.5rem; margin:1rem 0 1.25rem; }
+  .chip { font:inherit; font-size:.88rem; font-weight:400; color:var(--text); background:transparent; border:1px solid var(--line); border-radius:999px; padding:.3rem .8rem; }
+  .chip:hover { border-color:var(--red); }
+  #status { min-height:1.5rem; color:var(--muted); }
+  #answer { white-space:pre-wrap; background:var(--card); border:1px solid var(--line); border-radius:8px; padding:1rem 1.1rem; }
+  h2 { font-size:1rem; margin:1.5rem 0 .5rem; }
+  #sources { margin:0; padding-left:1.1rem; color:var(--muted); font-size:.9rem; }
+  #sources a { color:var(--text); }
+  footer { margin-top:2.5rem; color:var(--muted); font-size:.85rem; }
+  footer a { color:var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <h1>F1 Regulations &amp; History Q&amp;A</h1>
+  <p class="sub">Answers grounded in 16 FIA regulation PDFs and 41 Wikipedia articles, with numbered citations.</p>
+
+  <form id="form">
+    <label for="q">Your question</label>
+    <textarea id="q" rows="3" maxlength="500" placeholder="e.g. What is the minimum car mass in the 2024 regulations?"></textarea>
+    <div class="row"><span id="count">0/500</span><button id="btn" type="submit">Ask</button></div>
+  </form>
+
+  <div class="chips">
+    <button type="button" class="chip">Where is Silverstone located?</button>
+    <button type="button" class="chip">What is the minimum car mass in the 2024 regulations?</button>
+    <button type="button" class="chip">How long is the mandatory summer factory shutdown in 2026?</button>
+  </div>
+
+  <p id="status" role="status"></p>
+
+  <section id="out" hidden>
+    <div id="answer"></div>
+    <h2>Sources</h2>
+    <ul id="sources"></ul>
+  </section>
+
+  <footer>
+    Answers can be wrong; check the cited sources.
+    <a href="/docs">API docs</a> ·
+    <a href="https://github.com/shreyanshgautam3/F1-rag-api">Source code</a>
+  </footer>
+</main>
+
+<script>
+  const form = document.getElementById("form");
+  const q = document.getElementById("q");
+  const count = document.getElementById("count");
+  const btn = document.getElementById("btn");
+  const out = document.getElementById("out");
+  const status = document.getElementById("status");
+  const answer = document.getElementById("answer");
+  const sources = document.getElementById("sources");
+
+  q.addEventListener("input", () => { count.textContent = q.value.length + "/500"; });
+
+  document.querySelectorAll(".chip").forEach(chip => {
+    chip.addEventListener("click", () => {
+      q.value = chip.textContent;
+      q.dispatchEvent(new Event("input"));
+      q.focus();
+    });
+  });
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const question = q.value.trim();
+    if (question.length < 3) { status.textContent = "Please enter at least 3 characters."; return; }
+
+    btn.disabled = true;
+    out.hidden = true;
+    status.textContent = "Searching the regulations…";
+    const slow = setTimeout(() => { status.textContent = "Still working. The server may be waking up…"; }, 8000);
+
+    try {
+      const res = await fetch("/ask", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question }),
+      });
+      if (res.status === 422) throw new Error("Questions must be 3 to 500 characters.");
+      if (!res.ok) throw new Error("Something went wrong on the server. Please try again.");
+      const data = await res.json();
+
+      answer.textContent = data.answer.replace(/\*\*/g, "");
+      sources.replaceChildren();
+      data.sources.forEach(s => {
+        const li = document.createElement("li");
+        const isLink = /^https?:\/\//.test(s.url);
+        const el = document.createElement(isLink ? "a" : "span");
+        el.textContent = s.url.split("/").pop().replace(/_/g, " ");
+        if (isLink) { el.href = s.url; el.target = "_blank"; el.rel = "noopener"; }
+        li.append("[" + s.n + "] ", el, " (" + s.doc_type + ")");
+        sources.append(li);
+      });
+      out.hidden = false;
+      status.textContent = "";
+    } catch (err) {
+      status.textContent = err.message;
+    } finally {
+      clearTimeout(slow);
+      btn.disabled = false;
+    }
+  });
+</script>
+</body>
+</html>

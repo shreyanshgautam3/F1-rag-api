@@ -1,6 +1,8 @@
 import logging
+from pathlib import Path
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
 from app.schemas import QuestionRequest, AnswerResponse
 from app import rag
 
@@ -42,6 +44,8 @@ def ask(request: QuestionRequest):
         logger.exception("ask failed")
         raise HTTPException(status_code=500, detail="Internal error")
 
-@app.get("/")
+STATIC_DIR = Path(__file__).parent / "static"
+
+@app.get("/", include_in_schema=False)
 def root():
-    return {"service": "F1 Regulations and History Q&A", "docs": "/docs"}
+    return FileResponse(STATIC_DIR / "index.html")
