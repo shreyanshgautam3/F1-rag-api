@@ -2,7 +2,7 @@
 
 A Retrieval-Augmented Generation system that answers natural-language questions about Formula 1 regulations and history, with every answer grounded in cited source material rather than model memory alone.
 
-**Live Demo**: [https://f1-rag-api.onrender.com/docs](https://f1-rag-api.onrender.com/docs)
+**Live Demo**: [https://f1-rag-api.onrender.com](https://f1-rag-api.onrender.com)
 
 ## What it does
 
